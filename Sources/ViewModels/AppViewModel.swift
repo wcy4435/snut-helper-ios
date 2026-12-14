@@ -9,13 +9,15 @@ final class AppViewModel: ObservableObject {
     @Published var loginMode: LoginMode
     @Published var studentId: String
     @Published var hasCasSession: Bool
+    @Published var weather: WeatherInfo?
+    @Published var isSyncing: Bool = false
+    @Published var syncMessage: String?
 
     @Published var courses: [CourseItem]
     @Published var homeworks: [HomeworkItem]
     @Published var todos: [TodoItem]
     @Published var exams: [ExamItem]
     @Published var grades: [GradeItem]
-    @Published var statusBanner: String?
 
     private let store = SessionStore.shared
 
@@ -25,13 +27,15 @@ final class AppViewModel: ObservableObject {
         self.darkModePreference = store.darkModePreference
         self.loginMode = store.loginMode
         self.studentId = store.studentId
-        self.hasCasSession = store.casCookies.contains("CASTGC")
+        self.hasCasSession = store.casCookies.contains("CASTGC") || !store.snutCookies.isEmpty
 
         self.courses = store.loadCodable([CourseItem].self, key: "courses") ?? Self.sampleCourses
         self.homeworks = store.loadCodable([HomeworkItem].self, key: "homeworks") ?? Self.sampleHomeworks
         self.todos = store.loadCodable([TodoItem].self, key: "todos") ?? Self.sampleTodos
         self.exams = store.loadCodable([ExamItem].self, key: "exams") ?? Self.sampleExams
         self.grades = store.loadCodable([GradeItem].self, key: "grades") ?? Self.sampleGrades
+
+        Task { await loadWeather() }
     }
 
     var preferredColorScheme: ColorScheme? {
@@ -39,6 +43,12 @@ final class AppViewModel: ObservableObject {
         case 1: return .light
         case 2: return .dark
         default: return nil
+        }
+    }
+
+    func loadWeather() async {
+        if let w = await WeatherService.shared.fetchHantaiWeather() {
+            self.weather = w
         }
     }
 
@@ -62,17 +72,102 @@ final class AppViewModel: ObservableObject {
         store.loginMode = mode
     }
 
+    // MARK: - Course CRUD
+
+    func addCourse(_ course: CourseItem) {
+        courses.append(course)
+        store.saveCodable(courses, key: "courses")
+    }
+
+    func updateCourse(_ course: CourseItem) {
+        guard let idx = courses.firstIndex(where: { $0.id == course.id }) else { return }
+        courses[idx] = course
+        store.saveCodable(courses, key: "courses")
+    }
+
+    func deleteCourse(_ id: UUID) {
+        courses.removeAll { $0.id == id }
+        store.saveCodable(courses, key: "courses")
+    }
+
+    // MARK: - Real SNUT Schedule Sync
+
+    func syncSnutSchedule() async -> Bool {
+        isSyncing = true
+        syncMessage = "正在同步教务课表..."
+        let cookieStr = store.snutCookies.isEmpty ? store.casCookies : store.snutCookies
+        let res = await SnutSyncService.shared.syncSchedule(cookies: cookieStr)
+        isSyncing = false
+        switch res {
+        case .success(let fetched, let detectedWeek):
+            self.courses = fetched
+            store.saveCodable(fetched, key: "courses")
+            if let w = detectedWeek {
+                self.setWeek(w)
+            }
+            self.syncMessage = "已同步 \(fetched.count) 门课程"
+            return true
+        case .authExpired(let msg):
+            self.syncMessage = msg
+            return false
+        case .error(let msg):
+            self.syncMessage = msg
+            return true
+        }
+    }
+
+    // MARK: - Real Next Class Calculation
+
+    var todayWeekday: Int {
+        let wd = Calendar.current.component(.weekday, from: Date())
+        return wd == 1 ? 7 : wd - 1
+    }
+
+    var todayRemainingCourses: [CourseItem] {
+        let nowMin = {
+            let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
+            return (c.hour ?? 0) * 60 + (c.minute ?? 0)
+        }()
+        let endMinutes: [Int: Int] = [
+            1: 8*60+45, 2: 9*60+40, 3: 10*60+55, 4: 11*60+50,
+            5: 14*60+45, 6: 15*60+40, 7: 16*60+55, 8: 17*60+50,
+            9: 19*60+45, 10: 20*60+40, 11: 21*60+35, 12: 22*60+25
+        ]
+        return courses
+            .filter { $0.dayOfWeek == todayWeekday && $0.isActive(in: currentWeek) }
+            .filter {
+                let endSec = min(12, $0.startSection + $0.sectionCount - 1)
+                return (endMinutes[endSec] ?? 1440) > nowMin
+            }
+            .sorted { $0.startSection < $1.startSection }
+    }
+
+    // MARK: - Todos
+
     func addTodo(title: String, note: String = "", dueDate: Date? = nil) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         let item = TodoItem(title: trimmed, note: note, dueDate: dueDate)
         todos.insert(item, at: 0)
         store.saveCodable(todos, key: "todos")
+        if dueDate != nil {
+            NotificationManager.shared.requestAuthorization()
+            NotificationManager.shared.scheduleTodoReminder(todo: item)
+        }
     }
 
     func toggleTodo(_ id: UUID) {
         guard let idx = todos.firstIndex(where: { $0.id == id }) else { return }
         todos[idx].isDone.toggle()
+        if todos[idx].isDone {
+            NotificationManager.shared.cancelTodoReminder(id: id)
+        }
+        store.saveCodable(todos, key: "todos")
+    }
+
+    func deleteTodos(ids: Set<UUID>) {
+        for id in ids { NotificationManager.shared.cancelTodoReminder(id: id) }
+        todos.removeAll { ids.contains($0.id) }
         store.saveCodable(todos, key: "todos")
     }
 
@@ -82,7 +177,7 @@ final class AppViewModel: ObservableObject {
     }
 
     func refreshCasSessionState() {
-        hasCasSession = store.casCookies.contains("CASTGC")
+        hasCasSession = store.casCookies.contains("CASTGC") || !store.snutCookies.isEmpty
     }
 
     var weightedGPA: Double {

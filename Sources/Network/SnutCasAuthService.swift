@@ -39,14 +39,20 @@ final class SnutCasAuthService {
         }
     }
 
-    /// Captures fresh CASTGC cookies from WKWebView back into local Keychain after WebView login.
+    /// Captures fresh CASTGC and jwgl JSESSIONID cookies from WKWebView back into local Keychain.
     @MainActor
     func captureCookiesFromWebView() async -> Bool {
         let cookies = await WKWebsiteDataStore.default().httpCookieStore.allCookies()
-        let snutCookies = cookies.filter { $0.domain.contains("snut.edu.cn") }
-        guard !snutCookies.isEmpty else { return false }
-        let header = snutCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-        SessionStore.shared.casCookies = header
-        return header.contains("CASTGC")
+        let snutAll = cookies.filter { $0.domain.contains("snut.edu.cn") }
+        let eamsOnly = cookies.filter { $0.domain.contains("jwgl.snut.edu.cn") }
+        if !snutAll.isEmpty {
+            SessionStore.shared.casCookies = snutAll.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        }
+        if !eamsOnly.isEmpty {
+            SessionStore.shared.snutCookies = eamsOnly.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
+        } else if !snutAll.isEmpty {
+            SessionStore.shared.snutCookies = SessionStore.shared.casCookies
+        }
+        return SessionStore.shared.casCookies.contains("CASTGC") || !eamsOnly.isEmpty
     }
 }

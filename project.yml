@@ -51,3 +51,5 @@ targets:
               NSIncludesSubdomains: true
             10.100.100.100:
               NSExceptionAllowsInsecureHTTPLoads: true
+            t.weather.itboy.net:
+              NSExceptionAllowsInsecureHTTPLoads: true

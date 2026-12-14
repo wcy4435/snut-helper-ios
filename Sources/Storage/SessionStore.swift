@@ -64,6 +64,11 @@ final class SessionStore {
         set { saveSecret(newValue, for: "cas_cookies") }
     }
 
+    var snutCookies: String {
+        get { loadSecret(for: "snut_cookies") }
+        set { saveSecret(newValue, for: "snut_cookies") }
+    }
+
     var loginMode: LoginMode {
         get { LoginMode(rawValue: defaults.string(forKey: "login_mode") ?? "") ?? .cas }
         set { defaults.set(newValue.rawValue, forKey: "login_mode") }
