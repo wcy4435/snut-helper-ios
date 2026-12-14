@@ -212,49 +212,7 @@ struct ScheduleView: View {
 
                             // Day Columns
                             ForEach(visibleDays, id: \.self) { day in
-                                let dayCourses = vm.courses.filter { $0.dayOfWeek == day && $0.isActive(in: vm.currentWeek) }
-                                ZStack(alignment: .topLeading) {
-                                    // Subtle grid slots
-                                    VStack(spacing: 0) {
-                                        ForEach(1...12, id: \.self) { _ in
-                                            Rectangle()
-                                                .fill(Color.clear)
-                                                .frame(height: sectionHeight)
-                                                .overlay(alignment: .bottom) {
-                                                    Divider().opacity(0.35)
-                                                }
-                                        }
-                                    }
-
-                                    // Positioned Course Cards
-                                    ForEach(dayCourses) { course in
-                                        let style = palette[course.colorIndex % palette.count]
-                                        let topY = CGFloat(max(0, course.startSection - 1)) * sectionHeight + 2
-                                        let cardH = max(sectionHeight - 4, CGFloat(max(1, course.sectionCount)) * sectionHeight - 4)
-                                        Button { selectedCourse = course } label: {
-                                            VStack(alignment: .leading, spacing: 3) {
-                                                Text(course.name)
-                                                    .font(.system(size: showWeekend ? 9 : 10.5, weight: .bold))
-                                                    .lineLimit(course.sectionCount >= 2 ? 3 : 1)
-                                                    .multilineTextAlignment(.leading)
-                                                Spacer(minLength: 0)
-                                                Text(course.location)
-                                                    .font(.system(size: showWeekend ? 7.5 : 8.5, weight: .semibold))
-                                                    .lineLimit(1)
-                                                    .padding(.horizontal, 4)
-                                                    .padding(.vertical, 1.5)
-                                                    .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 4))
-                                            }
-                                            .foregroundStyle(style.fg)
-                                            .padding(5)
-                                            .frame(maxWidth: .infinity, minHeight: cardH, maxHeight: cardH, alignment: .topLeading)
-                                            .background(style.bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                        }
-                                        .buttonStyle(.plain)
-                                        .offset(y: topY)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, height: sectionHeight * 12)
+                                dayColumn(for: day)
                             }
                         }
                     }
@@ -301,6 +259,54 @@ struct ScheduleView: View {
         }) {
             SnutLoginWebSheet()
         }
+    }
+
+    @ViewBuilder
+    private func dayColumn(for day: Int) -> some View {
+        let dayCourses = vm.courses.filter { $0.dayOfWeek == day && $0.isActive(in: vm.currentWeek) }
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0) {
+                ForEach(1...12, id: \.self) { _ in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .frame(height: sectionHeight)
+                        .overlay(alignment: .bottom) {
+                            Divider().opacity(0.35)
+                        }
+                }
+            }
+            ForEach(dayCourses) { course in
+                courseCard(course)
+            }
+        }
+        .frame(maxWidth: .infinity, height: sectionHeight * 12)
+    }
+
+    private func courseCard(_ course: CourseItem) -> some View {
+        let style = palette[course.colorIndex % palette.count]
+        let topY = CGFloat(max(0, course.startSection - 1)) * sectionHeight + 2
+        let cardH = max(sectionHeight - 4, CGFloat(max(1, course.sectionCount)) * sectionHeight - 4)
+        return Button { selectedCourse = course } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(course.name)
+                    .font(.system(size: showWeekend ? 9 : 10.5, weight: .bold))
+                    .lineLimit(course.sectionCount >= 2 ? 3 : 1)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text(course.location)
+                    .font(.system(size: showWeekend ? 7.5 : 8.5, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 1.5)
+                    .background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 4))
+            }
+            .foregroundStyle(style.fg)
+            .padding(5)
+            .frame(maxWidth: .infinity, minHeight: cardH, maxHeight: cardH, alignment: .topLeading)
+            .background(style.bg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .offset(y: topY)
     }
 }
 
