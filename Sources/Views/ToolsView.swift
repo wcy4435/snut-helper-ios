@@ -11,55 +11,85 @@ struct ToolsView: View {
     @EnvironmentObject var vm: AppViewModel
     @State private var activeWeb: CampusWebDestination?
 
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private let webTools: [(title: String, subtitle: String, icon: String, color: Color, url: URL)] = [
-        ("一网通办", "统一认证免登直达", "building.columns.fill", .blue, SnutCasAuthService.ehallURL),
-        ("学校图书馆", "馆藏与文献检索", "books.vertical.fill", .green, SnutCasAuthService.libraryURL),
-        ("修改密码", "统一认证密码管理", "key.fill", .orange, SnutCasAuthService.passwordResetURL),
-        ("统一认证登录", "获取 7 天免登会话", "person.badge.shield.checkmark.fill", .purple, SnutCasAuthService.casLoginURL)
+        ("一网通办", "7天免登直达", "building.columns.fill", .blue, SnutCasAuthService.ehallURL),
+        ("学校图书馆", "文献与座位", "books.vertical.fill", .green, SnutCasAuthService.libraryURL),
+        ("修改密码", "统一认证安全", "key.fill", .orange, SnutCasAuthService.passwordResetURL),
+        ("统一认证登录", "获取免登票据", "person.badge.shield.checkmark.fill", .purple, SnutCasAuthService.casLoginURL)
     ]
 
     var body: some View {
-        NavigationStack {
-            List {
-                Section("全校免登网页工具（自动共享 Cookie）") {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                HStack {
+                    Text("校园工具箱")
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                    Spacer()
+                    Text(vm.hasCasSession ? "免登已就绪" : "点击登录免登")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background((vm.hasCasSession ? Color.green : vm.skin.accentColor).opacity(0.14), in: Capsule())
+                        .foregroundStyle(vm.hasCasSession ? .green : vm.skin.accentColor)
+                }
+                .padding(.top, 8)
+
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(webTools, id: \.title) { tool in
                         Button {
                             activeWeb = CampusWebDestination(title: tool.title, url: tool.url)
                         } label: {
-                            HStack(spacing: 14) {
-                                Image(systemName: tool.icon)
-                                    .font(.title3)
-                                    .foregroundStyle(.white)
-                                    .frame(width: 40, height: 40)
-                                    .background(tool.color, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(tool.title).font(.headline).foregroundStyle(.primary)
-                                    Text(tool.subtitle).font(.caption).foregroundStyle(.secondary)
+                            GlassCard(cornerRadius: 22, padding: 16) {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Image(systemName: tool.icon)
+                                        .font(.title2)
+                                        .foregroundStyle(.white)
+                                        .frame(width: 44, height: 44)
+                                        .background(tool.color.gradient, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(tool.title)
+                                            .font(.headline)
+                                            .foregroundStyle(.primary)
+                                        Text(tool.subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
-                            .padding(.vertical, 3)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
 
-                Section("开发路线（iOS 原生适配中）") {
-                    Label("查空教室 / 查宿舍电费 / 校园网管理", systemImage: "sparkles")
-                    Label("WidgetKit 深浅色桌面小组件", systemImage: "square.grid.2x2")
+                GlassCard(cornerRadius: 22, padding: 16) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("原生功能适配路线")
+                            .font(.subheadline.bold())
+                        Label("空教室实时查询 & 宿舍电费速查", systemImage: "bolt.fill")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Label("校园网设备管理 & 一键踢下线", systemImage: "wifi")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Label("WidgetKit 深浅双模式桌面小组件", systemImage: "square.grid.2x2")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
             }
-            .navigationTitle("校园工具箱")
-            .sheet(item: $activeWeb, onDismiss: {
-                Task {
-                    _ = await SnutCasAuthService.shared.captureCookiesFromWebView()
-                    vm.refreshCasSessionState()
-                }
-            }) { dest in
-                InAppBrowserSheet(destination: dest)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 96)
+        }
+        .sheet(item: $activeWeb, onDismiss: {
+            Task {
+                _ = await SnutCasAuthService.shared.captureCookiesFromWebView()
+                vm.refreshCasSessionState()
             }
+        }) { dest in
+            InAppBrowserSheet(destination: dest)
         }
     }
 }
@@ -68,23 +98,46 @@ private struct InAppBrowserSheet: View {
     let destination: CampusWebDestination
     @Environment(\.dismiss) private var dismiss
     @State private var useDesktopUA = false
+    @State private var progress: Double = 0.0
+    @State private var webRef = WebViewControllerBox()
 
     var body: some View {
         NavigationStack {
-            CampusWebView(url: destination.url, useDesktopUA: useDesktopUA)
-                .navigationTitle(destination.title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+            VStack(spacing: 0) {
+                if progress > 0 && progress < 1.0 {
+                    ProgressView(value: progress)
+                        .progressViewStyle(.linear)
+                }
+                CampusWebView(
+                    url: destination.url,
+                    useDesktopUA: useDesktopUA,
+                    progress: $progress,
+                    box: webRef
+                )
+            }
+            .navigationTitle(destination.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 12) {
                         Button("关闭") { dismiss() }
+                        Button { webRef.webView?.goBack() } label: {
+                            Image(systemName: "chevron.backward")
+                        }
                     }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(useDesktopUA ? "电脑 UA" : "手机 UA") {
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    HStack(spacing: 10) {
+                        Button(useDesktopUA ? "电脑版" : "手机版") {
                             useDesktopUA.toggle()
                         }
                         .font(.caption.bold())
+                        Button { webRef.webView?.reload() } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
                     }
                 }
+            }
         }
         .task {
             await SnutCasAuthService.shared.syncCookiesToWebView()
@@ -92,15 +145,25 @@ private struct InAppBrowserSheet: View {
     }
 }
 
+private final class WebViewControllerBox {
+    weak var webView: WKWebView?
+}
+
 private struct CampusWebView: UIViewRepresentable {
     let url: URL
     let useDesktopUA: Bool
+    @Binding var progress: Double
+    let box: WebViewControllerBox
+
+    func makeCoordinator() -> Coordinator { Coordinator(progress: $progress) }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.allowsBackForwardNavigationGestures = true
+        context.coordinator.observe(webView)
+        box.webView = webView
         webView.load(URLRequest(url: url))
         return webView
     }
@@ -112,6 +175,23 @@ private struct CampusWebView: UIViewRepresentable {
         if webView.customUserAgent != targetUA {
             webView.customUserAgent = targetUA
             webView.reload()
+        }
+    }
+
+    final class Coordinator: NSObject {
+        @Binding var progress: Double
+        private var obs: NSKeyValueObservation?
+
+        init(progress: Binding<Double>) {
+            _progress = progress
+        }
+
+        func observe(_ webView: WKWebView) {
+            obs = webView.observe(\.estimatedProgress, options: [.new]) { [weak self] wv, _ in
+                DispatchQueue.main.async {
+                    self?.progress = wv.estimatedProgress
+                }
+            }
         }
     }
 }
