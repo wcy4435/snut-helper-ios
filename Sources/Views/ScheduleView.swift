@@ -279,7 +279,7 @@ struct ScheduleView: View {
                 courseCard(course)
             }
         }
-        .frame(maxWidth: .infinity, height: sectionHeight * 12)
+        .frame(maxWidth: .infinity, minHeight: sectionHeight * 12, maxHeight: sectionHeight * 12)
     }
 
     private func courseCard(_ course: CourseItem) -> some View {
