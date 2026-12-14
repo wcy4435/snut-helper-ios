@@ -25,7 +25,7 @@ struct ScheduleView: View {
         (Color(red: 0.89, green: 0.97, blue: 0.91), Color(red: 0.08, green: 0.50, blue: 0.24))
     ]
 
-    private var visibleDayCount: Int { showWeekend ? 7 : 5 }
+    private var visibleDays: [Int] { showWeekend ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5] }
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -183,7 +183,7 @@ struct ScheduleView: View {
                             }
                             .buttonStyle(.plain)
 
-                            ForEach(Array(1...visibleDayCount), id: \.self) { day in
+                            ForEach(visibleDays, id: \.self) { day in
                                 let isToday = day == vm.todayWeekday
                                 Text(allDays[day - 1])
                                     .font(.system(size: 11, weight: .bold))
@@ -211,7 +211,7 @@ struct ScheduleView: View {
                             }
 
                             // Day Columns
-                            ForEach(Array(1...visibleDayCount), id: \.self) { day in
+                            ForEach(visibleDays, id: \.self) { day in
                                 let dayCourses = vm.courses.filter { $0.dayOfWeek == day && $0.isActive(in: vm.currentWeek) }
                                 ZStack(alignment: .topLeading) {
                                     // Subtle grid slots
