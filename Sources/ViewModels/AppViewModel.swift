@@ -1,0 +1,126 @@
+import Foundation
+import SwiftUI
+
+@MainActor
+final class AppViewModel: ObservableObject {
+    @Published var currentWeek: Int
+    @Published var skin: AppSkin
+    @Published var darkModePreference: Int
+    @Published var loginMode: LoginMode
+    @Published var studentId: String
+    @Published var hasCasSession: Bool
+
+    @Published var courses: [CourseItem]
+    @Published var homeworks: [HomeworkItem]
+    @Published var todos: [TodoItem]
+    @Published var exams: [ExamItem]
+    @Published var grades: [GradeItem]
+    @Published var statusBanner: String?
+
+    private let store = SessionStore.shared
+
+    init() {
+        self.currentWeek = store.currentWeek
+        self.skin = store.skin
+        self.darkModePreference = store.darkModePreference
+        self.loginMode = store.loginMode
+        self.studentId = store.studentId
+        self.hasCasSession = store.casCookies.contains("CASTGC")
+
+        self.courses = store.loadCodable([CourseItem].self, key: "courses") ?? Self.sampleCourses
+        self.homeworks = store.loadCodable([HomeworkItem].self, key: "homeworks") ?? Self.sampleHomeworks
+        self.todos = store.loadCodable([TodoItem].self, key: "todos") ?? Self.sampleTodos
+        self.exams = store.loadCodable([ExamItem].self, key: "exams") ?? Self.sampleExams
+        self.grades = store.loadCodable([GradeItem].self, key: "grades") ?? Self.sampleGrades
+    }
+
+    var preferredColorScheme: ColorScheme? {
+        switch darkModePreference {
+        case 1: return .light
+        case 2: return .dark
+        default: return nil
+        }
+    }
+
+    func setWeek(_ week: Int) {
+        currentWeek = min(max(week, 1), 25)
+        store.currentWeek = currentWeek
+    }
+
+    func setSkin(_ newSkin: AppSkin) {
+        skin = newSkin
+        store.skin = newSkin
+    }
+
+    func setDarkMode(_ pref: Int) {
+        darkModePreference = pref
+        store.darkModePreference = pref
+    }
+
+    func setLoginMode(_ mode: LoginMode) {
+        loginMode = mode
+        store.loginMode = mode
+    }
+
+    func addTodo(title: String, note: String = "", dueDate: Date? = nil) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let item = TodoItem(title: trimmed, note: note, dueDate: dueDate)
+        todos.insert(item, at: 0)
+        store.saveCodable(todos, key: "todos")
+    }
+
+    func toggleTodo(_ id: UUID) {
+        guard let idx = todos.firstIndex(where: { $0.id == id }) else { return }
+        todos[idx].isDone.toggle()
+        store.saveCodable(todos, key: "todos")
+    }
+
+    func deleteTodos(at offsets: IndexSet) {
+        todos.remove(atOffsets: offsets)
+        store.saveCodable(todos, key: "todos")
+    }
+
+    func refreshCasSessionState() {
+        hasCasSession = store.casCookies.contains("CASTGC")
+    }
+
+    var weightedGPA: Double {
+        let totalCredits = grades.reduce(0.0) { $0 + $1.credit }
+        guard totalCredits > 0 else { return 0 }
+        let weighted = grades.reduce(0.0) { $0 + $1.credit * $1.gpa }
+        return weighted / totalCredits
+    }
+
+    static let sampleCourses: [CourseItem] = [
+        CourseItem(name: "高等数学", location: "2-301", teacher: "张老师", dayOfWeek: 1, startSection: 1, sectionCount: 2, weeks: Array(1...16), colorIndex: 0),
+        CourseItem(name: "大学英语", location: "外语楼302", teacher: "李老师", dayOfWeek: 2, startSection: 1, sectionCount: 2, weeks: Array(1...16), colorIndex: 1),
+        CourseItem(name: "数据结构", location: "计科楼201", teacher: "王老师", dayOfWeek: 3, startSection: 1, sectionCount: 2, weeks: Array(1...16), colorIndex: 2),
+        CourseItem(name: "概率论与数理统计", location: "博远楼204", teacher: "赵老师", dayOfWeek: 3, startSection: 5, sectionCount: 2, weeks: Array(1...16), colorIndex: 4),
+        CourseItem(name: "马克思主义原理", location: "东阶101", teacher: "陈老师", dayOfWeek: 3, startSection: 7, sectionCount: 2, weeks: Array(1...16), colorIndex: 3),
+        CourseItem(name: "Python 程序设计", location: "实验楼405", teacher: "刘老师", dayOfWeek: 4, startSection: 5, sectionCount: 2, weeks: Array(1...16), colorIndex: 1),
+        CourseItem(name: "线性代数", location: "3-105", teacher: "周老师", dayOfWeek: 1, startSection: 5, sectionCount: 2, weeks: Array(1...16), colorIndex: 5),
+        CourseItem(name: "体育", location: "田径场", teacher: "孙老师", dayOfWeek: 5, startSection: 1, sectionCount: 2, weeks: Array(1...16), colorIndex: 3)
+    ]
+
+    static let sampleHomeworks: [HomeworkItem] = [
+        HomeworkItem(courseName: "概率论与数理统计", title: "第 4 章综合作业", deadlineText: "距截止 18 小时", isUrgent: true),
+        HomeworkItem(courseName: "数据结构", title: "二叉树遍历实验报告", deadlineText: "距截止 3 天", isUrgent: false)
+    ]
+
+    static let sampleTodos: [TodoItem] = [
+        TodoItem(title: "取菜鸟驿站快递", note: "南区菜鸟驿站", dueDate: Date().addingTimeInterval(3600 * 5), isDone: false),
+        TodoItem(title: "交实验报告纸质版", note: "博远楼 204 课前交", dueDate: nil, isDone: true)
+    ]
+
+    static let sampleExams: [ExamItem] = [
+        ExamItem(courseName: "概率论与数理统计", timeText: "12-28 09:00-11:00", location: "博远楼 305", seatNumber: "18 号"),
+        ExamItem(courseName: "数据结构", timeText: "12-30 14:30-16:30", location: "计科楼 201", seatNumber: "09 号")
+    ]
+
+    static let sampleGrades: [GradeItem] = [
+        GradeItem(semester: "2026-2027-1", courseName: "概率论与数理统计", credit: 3.0, score: "92", gpa: 4.2),
+        GradeItem(semester: "2026-2027-1", courseName: "数据结构", credit: 4.0, score: "89", gpa: 3.9),
+        GradeItem(semester: "2026-2027-1", courseName: "大学英语 III", credit: 2.0, score: "86", gpa: 3.6)
+    ]
+}
