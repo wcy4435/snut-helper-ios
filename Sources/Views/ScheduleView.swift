@@ -70,13 +70,23 @@ struct ScheduleView: View {
                         }
                     }
                     Spacer()
-                    HStack(spacing: 8) {
+                    HStack(spacing: 6) {
+                        Button {
+                            Task { await vm.exportScheduleToCalendar() }
+                        } label: {
+                            Image(systemName: "calendar.badge.plus")
+                                .font(.subheadline.bold())
+                                .frame(width: 32, height: 32)
+                                .background(.ultraThinMaterial, in: Circle())
+                        }
+                        .buttonStyle(.plain)
+
                         Button {
                             showAddCourse = true
                         } label: {
                             Image(systemName: "plus")
                                 .font(.subheadline.bold())
-                                .frame(width: 34, height: 34)
+                                .frame(width: 32, height: 32)
                                 .background(.ultraThinMaterial, in: Circle())
                         }
                         .buttonStyle(.plain)
@@ -173,7 +183,7 @@ struct ScheduleView: View {
                             }
                             .buttonStyle(.plain)
 
-                            ForEach(1...visibleDayCount, id: \.self) { day in
+                            ForEach(Array(1...visibleDayCount), id: \.self) { day in
                                 let isToday = day == vm.todayWeekday
                                 Text(allDays[day - 1])
                                     .font(.system(size: 11, weight: .bold))
@@ -201,7 +211,7 @@ struct ScheduleView: View {
                             }
 
                             // Day Columns
-                            ForEach(1...visibleDayCount, id: \.self) { day in
+                            ForEach(Array(1...visibleDayCount), id: \.self) { day in
                                 let dayCourses = vm.courses.filter { $0.dayOfWeek == day && $0.isActive(in: vm.currentWeek) }
                                 ZStack(alignment: .topLeading) {
                                     // Subtle grid slots

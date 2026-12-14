@@ -9,6 +9,10 @@ struct TasksView: View {
     @State private var selectedDueDate = Date().addingTimeInterval(3600 * 3)
     @State private var isMultiSelect = false
     @State private var selectedIds = Set<UUID>()
+    @State private var showChaoxingLogin = false
+    @State private var cxPhone = SessionStore.shared.chaoxingPhone
+    @State private var cxPassword = SessionStore.shared.chaoxingPassword
+    @State private var cxError: String?
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -17,7 +21,22 @@ struct TasksView: View {
                     Text("作业与待办")
                         .font(.system(size: 27, weight: .black, design: .rounded))
                     Spacer()
-                    if segment == 1 && !vm.todos.isEmpty {
+                    if segment == 0 {
+                        Button {
+                            showChaoxingLogin = true
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.triangle.2.circlepath")
+                                Text("同步学习通")
+                            }
+                            .font(.caption.bold())
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(vm.skin.accentColor, in: Capsule())
+                            .foregroundStyle(.white)
+                        }
+                        .buttonStyle(.plain)
+                    } else if segment == 1 && !vm.todos.isEmpty {
                         Button {
                             withAnimation {
                                 isMultiSelect.toggle()
@@ -189,6 +208,40 @@ struct TasksView: View {
             }
             .padding(.horizontal, 14)
             .padding(.bottom, 96)
+        }
+        .sheet(isPresented: $showChaoxingLogin) {
+            NavigationStack {
+                Form {
+                    Section("超星学习通账号（本地 Keychain 加密保存）") {
+                        TextField("手机号 / 学号", text: $cxPhone)
+                        SecureField("登录密码", text: $cxPassword)
+                    }
+                    if let err = cxError {
+                        Section { Text(err).foregroundStyle(.red).font(.caption) }
+                    }
+                    Section {
+                        Button {
+                            Task {
+                                cxError = await vm.syncChaoxing(phone: cxPhone, password: cxPassword)
+                                if cxError == nil { showChaoxingLogin = false }
+                            }
+                        } label: {
+                            HStack {
+                                Spacer()
+                                if vm.isSyncing { ProgressView() } else { Text("登录并拉取未交作业").bold() }
+                                Spacer()
+                            }
+                        }
+                        .disabled(vm.isSyncing)
+                    }
+                }
+                .navigationTitle("学习通同步")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { Button("取消") { showChaoxingLogin = false } }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 }

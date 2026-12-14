@@ -10,6 +10,8 @@ struct CampusWebDestination: Identifiable {
 struct ToolsView: View {
     @EnvironmentObject var vm: AppViewModel
     @State private var activeWeb: CampusWebDestination?
+    @State private var foodResult: String = "点击随机抽取今天吃什么"
+    private let campusFoods = ["南区一楼麻辣烫", "北区二楼黄焖鸡", "铁板炒饭", "汉中热米皮 + 菜豆腐", "牛肉拉面", "冒菜", "猪脚饭", "螺蛳粉", "轻食鸡胸肉沙拉", "锅盔配豆浆"]
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
     private let webTools: [(title: String, subtitle: String, icon: String, color: Color, url: URL)] = [
@@ -64,20 +66,23 @@ struct ToolsView: View {
                 }
 
                 GlassCard(cornerRadius: 22, padding: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("原生功能适配路线")
-                            .font(.subheadline.bold())
-                        Label("空教室实时查询 & 宿舍电费速查", systemImage: "bolt.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Label("校园网设备管理 & 一键踢下线", systemImage: "wifi")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Label("WidgetKit 深浅双模式桌面小组件", systemImage: "square.grid.2x2")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("今天吃什么", systemImage: "fork.knife")
+                                .font(.headline)
+                            Text(foodResult)
+                                .font(.subheadline.bold())
+                                .foregroundStyle(vm.skin.accentColor)
+                        }
+                        Spacer()
+                        Button("抽一个") {
+                            withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) {
+                                foodResult = campusFoods.randomElement() ?? "汉中热米皮"
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(vm.skin.accentColor)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .padding(.horizontal, 16)

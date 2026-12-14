@@ -41,6 +41,8 @@ targets:
         CFBundleVersion: "1"
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
+        NSCalendarsUsageDescription: "用于将您的陕理工课表一键导出到 iPhone 系统日历"
+        NSCalendarsWriteOnlyAccessUsageDescription: "用于将您的陕理工课表一键导出到 iPhone 系统日历"
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSAppTransportSecurity:

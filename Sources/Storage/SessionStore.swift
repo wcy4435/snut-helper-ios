@@ -69,6 +69,16 @@ final class SessionStore {
         set { saveSecret(newValue, for: "snut_cookies") }
     }
 
+    var chaoxingPhone: String {
+        get { loadSecret(for: "chaoxing_phone") }
+        set { saveSecret(newValue, for: "chaoxing_phone") }
+    }
+
+    var chaoxingPassword: String {
+        get { loadSecret(for: "chaoxing_password") }
+        set { saveSecret(newValue, for: "chaoxing_password") }
+    }
+
     var loginMode: LoginMode {
         get { LoginMode(rawValue: defaults.string(forKey: "login_mode") ?? "") ?? .cas }
         set { defaults.set(newValue.rawValue, forKey: "login_mode") }

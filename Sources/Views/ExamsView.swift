@@ -3,13 +3,41 @@ import SwiftUI
 struct ExamsView: View {
     @EnvironmentObject var vm: AppViewModel
     @State private var segment = 0
+    @State private var showGpaSim = false
+    @State private var simTargetScore: Double = 88
+    @State private var simCredit: Double = 3.0
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
-                Text("考试与成绩")
-                    .font(.system(size: 28, weight: .black, design: .rounded))
-                    .padding(.top, 8)
+                HStack {
+                    Text("考试与成绩")
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                    Spacer()
+                    Button { showGpaSim = true } label: {
+                        Text("GPA 模拟")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    Button {
+                        Task { await vm.syncExamsAndGrades() }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                            Text("同步")
+                        }
+                        .font(.caption.bold())
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(vm.skin.accentColor, in: Capsule())
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.top, 8)
 
                 PillSegmentControl(
                     items: ["考试安排 (\(vm.exams.count))", "历年成绩 (\(vm.grades.count))"],
@@ -91,6 +119,29 @@ struct ExamsView: View {
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 96)
+        }
+        .sheet(isPresented: $showGpaSim) {
+            NavigationStack {
+                Form {
+                    Section("当前实修绩点") {
+                        LabeledContent("加权平均 GPA", value: String(format: "%.2f", vm.weightedGPA))
+                    }
+                    Section("新增一门课程预测") {
+                        Stepper("预计分数：\(Int(simTargetScore)) 分", value: $simTargetScore, in: 60...100, step: 1)
+                        Stepper("课程学分：\(String(format: "%.1f", simCredit)) 学分", value: $simCredit, in: 0.5...6.0, step: 0.5)
+                        let predGpa = max(0, (simTargetScore - 50) / 10.0)
+                        let curCredits = vm.grades.reduce(0.0) { $0 + $1.credit }
+                        let newAvg = (vm.weightedGPA * curCredits + predGpa * simCredit) / max(0.1, curCredits + simCredit)
+                        LabeledContent("预测总 GPA", value: String(format: "%.2f", newAvg))
+                    }
+                }
+                .navigationTitle("GPA 模拟器")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) { Button("完成") { showGpaSim = false } }
+                }
+            }
+            .presentationDetents([.medium])
         }
     }
 }

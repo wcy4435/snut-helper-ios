@@ -273,4 +273,66 @@ final class SnutSyncService {
               let r = Range(match.range(at: 1), in: text) else { return nil }
         return String(text[r])
     }
+
+    // MARK: - Real Exams & Grades Sync
+
+    func syncExams(cookies: String) async -> [ExamItem] {
+        guard !cookies.isEmpty,
+              let url = URL(string: "http://jwgl.snut.edu.cn/eams/stdExamTable!examTable.action") else { return [] }
+        var req = URLRequest(url: url)
+        req.setValue(cookies, forHTTPHeaderField: "Cookie")
+        req.setValue(desktopUA, forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let html = String(data: data, encoding: .utf8) else { return [] }
+        return parseHtmlTableRows(html).compactMap { cols in
+            guard cols.count >= 6 else { return nil }
+            let name = cols[1]
+            let time = "\(cols[2]) \(cols[3])".trimmingCharacters(in: .whitespaces)
+            let room = cols[4]
+            let seat = cols[5]
+            guard !name.isEmpty, !name.contains("课程") else { return nil }
+            return ExamItem(courseName: name, timeText: time, location: room, seatNumber: seat)
+        }
+    }
+
+    func syncGrades(cookies: String) async -> [GradeItem] {
+        guard !cookies.isEmpty,
+              let url = URL(string: "http://jwgl.snut.edu.cn/eams/teach/grade/course/person!historyCourseGrade.action?projectType=MAJOR") else { return [] }
+        var req = URLRequest(url: url)
+        req.setValue(cookies, forHTTPHeaderField: "Cookie")
+        req.setValue(desktopUA, forHTTPHeaderField: "User-Agent")
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let html = String(data: data, encoding: .utf8) else { return [] }
+        return parseHtmlTableRows(html).compactMap { cols in
+            guard cols.count >= 8 else { return nil }
+            let sem = cols[0]
+            let name = cols[3]
+            guard !name.isEmpty, !name.contains("课程名称") else { return nil }
+            let credit = Double(cols[5]) ?? 0
+            let score = cols[cols.count - 2]
+            let gpa = Double(cols[cols.count - 1]) ?? 0
+            return GradeItem(semester: sem, courseName: name, credit: credit, score: score, gpa: gpa)
+        }
+    }
+
+    private func parseHtmlTableRows(_ html: String) -> [[String]] {
+        var rows: [[String]] = []
+        let trParts = html.components(separatedBy: "<tr")
+        for tr in trParts.dropFirst() {
+            let tdParts = tr.components(separatedBy: "<td")
+            var cols: [String] = []
+            for td in tdParts.dropFirst() {
+                if let gt = td.firstIndex(of: ">") {
+                    let after = String(td[td.index(after: gt)...])
+                    let raw = after.components(separatedBy: "</td>").first ?? ""
+                    let stripped = raw.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+                        .replacingOccurrences(of: "&nbsp;", with: " ")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    cols.append(stripped)
+                }
+            }
+            if !cols.isEmpty { rows.append(cols) }
+        }
+        return rows
+    }
 }

@@ -116,6 +116,51 @@ final class AppViewModel: ObservableObject {
         }
     }
 
+    func syncExamsAndGrades() async {
+        isSyncing = true
+        syncMessage = "正在同步考场与成绩..."
+        let cookieStr = store.snutCookies.isEmpty ? store.casCookies : store.snutCookies
+        let fetchedExams = await SnutSyncService.shared.syncExams(cookies: cookieStr)
+        let fetchedGrades = await SnutSyncService.shared.syncGrades(cookies: cookieStr)
+        isSyncing = false
+        if !fetchedExams.isEmpty {
+            self.exams = fetchedExams
+            store.saveCodable(fetchedExams, key: "exams")
+        }
+        if !fetchedGrades.isEmpty {
+            self.grades = fetchedGrades
+            store.saveCodable(fetchedGrades, key: "grades")
+        }
+        syncMessage = (fetchedExams.isEmpty && fetchedGrades.isEmpty)
+            ? "未获取到新考场/成绩（请先在课表页登录教务）"
+            : "已更新 \(fetchedExams.count) 场考试、\(fetchedGrades.count) 门成绩"
+    }
+
+    func syncChaoxing(phone: String, password: String) async -> String? {
+        isSyncing = true
+        let res = await ChaoxingSyncService.shared.loginAndSync(phone: phone, password: password)
+        isSyncing = false
+        switch res {
+        case .success(let list):
+            self.homeworks = list
+            store.saveCodable(list, key: "homeworks")
+            self.syncMessage = "学习通已同步，共 \(list.count) 项待交作业"
+            return nil
+        case .error(let err):
+            return err
+        }
+    }
+
+    func exportScheduleToCalendar() async {
+        let res = await CalendarExportService.shared.exportCourses(courses, currentWeek: currentWeek)
+        switch res {
+        case .success(let count):
+            syncMessage = "已导出 \(count) 节课程到 iPhone 系统日历"
+        case .failure(let err):
+            syncMessage = err.localizedDescription
+        }
+    }
+
     // MARK: - Real Next Class Calculation
 
     var todayWeekday: Int {
